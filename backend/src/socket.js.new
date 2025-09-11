@@ -1,0 +1,243 @@
+const { User, Session, Message, MessageReaction } = require('./models');
+
+module.exports = (io) => {
+  const connectedUsers = new Map();
+  
+  io.on('connection', (socket) => {
+    console.log('New client connected', socket.id);
+    
+    // Handle user authentication
+    socket.on('authenticate', async ({ userId, sessionId }) => {
+      try {
+        // Store user connection
+        connectedUsers.set(userId, socket.id);
+        socket.userId = userId;
+        socket.sessionId = sessionId;
+        
+        // Join session room
+        if (sessionId) {
+          socket.join(sessionId);
+          
+          // Notify other user in session
+          const session = await Session.findByPk(sessionId, {
+            include: [
+              { model: User, as: 'initiator' },
+              { model: User, as: 'receiver' }
+            ]
+          });
+          
+          if (session) {
+            const otherUserId = session.initiatorId === parseInt(userId) 
+              ? session.receiverId 
+              : session.initiatorId;
+              
+            const otherSocketId = connectedUsers.get(otherUserId.toString());
+            
+            if (otherSocketId) {
+              io.to(otherSocketId).emit('user-online', { userId });
+            }
+          }
+        }
+        
+        // Update user status to online
+        await User.update({ isOnline: true, lastSeen: new Date() }, { where: { id: userId } });
+        
+        socket.emit('authenticated');
+      } catch (error) {
+        console.error('Authentication error:', error);
+        socket.emit('error', { message: 'Authentication failed' });
+      }
+    });
+    
+    // Handle new message
+    socket.on('send-message', async (messageData) => {
+      try {
+        const { sessionId, content, type, replyToId } = messageData;
+        
+        // Save message to database
+        const newMessage = await Message.create({
+          sessionId,
+          senderId: socket.userId,
+          content,
+          type,
+          replyToId
+        });
+        
+        // Retrieve full message with sender details
+        const message = await Message.findByPk(newMessage.id, {
+          include: { model: User, as: 'sender' }
+        });
+        
+        // Broadcast to session room
+        io.to(sessionId).emit('new-message', message);
+      } catch (error) {
+        console.error('Send message error:', error);
+        socket.emit('error', { message: 'Failed to send message' });
+      }
+    });
+    
+    // Handle typing indicator
+    socket.on('typing', ({ sessionId, isTyping }) => {
+      socket.to(sessionId).emit('user-typing', { userId: socket.userId, isTyping });
+    });
+    
+    // Handle message reactions
+    socket.on('react-message', async ({ messageId, emoji }) => {
+      try {
+        const message = await Message.findByPk(messageId);
+        
+        if (!message) {
+          socket.emit('error', { message: 'Message not found' });
+          return;
+        }
+        
+        // Check if the reaction already exists
+        const existingReaction = await MessageReaction.findOne({
+          where: {
+            messageId,
+            userId: socket.userId,
+            emoji
+          }
+        });
+        
+        let reaction;
+        let action = 'add';
+        
+        if (existingReaction) {
+          // Remove the reaction if it already exists (toggle behavior)
+          await existingReaction.destroy();
+          action = 'remove';
+        } else {
+          // Add the new reaction
+          reaction = await MessageReaction.create({
+            messageId,
+            userId: socket.userId,
+            emoji
+          });
+          
+          // Get user details
+          const user = await User.findByPk(socket.userId, {
+            attributes: ['id', 'username', 'profilePicture']
+          });
+          
+          reaction = {
+            ...reaction.toJSON(),
+            user
+          };
+        }
+        
+        // Broadcast to session room
+        io.to(socket.sessionId).emit('message-reaction', {
+          messageId,
+          reaction,
+          userId: socket.userId,
+          emoji,
+          action
+        });
+      } catch (error) {
+        console.error('Message reaction error:', error);
+        socket.emit('error', { message: 'Failed to react to message' });
+      }
+    });
+    
+    // Handle read receipt
+    socket.on('mark-read', async ({ messageIds }) => {
+      try {
+        await Message.update(
+          { isRead: true },
+          { where: { id: messageIds } }
+        );
+        
+        socket.to(socket.sessionId).emit('messages-read', { messageIds, userId: socket.userId });
+      } catch (error) {
+        console.error('Mark read error:', error);
+      }
+    });
+    
+    // Handle call signaling
+    socket.on('call-user', async ({ sessionId, callType }) => {
+      try {
+        const session = await Session.findByPk(sessionId, {
+          include: [
+            { model: User, as: 'initiator' },
+            { model: User, as: 'receiver' }
+          ]
+        });
+        
+        if (!session) {
+          socket.emit('error', { message: 'Session not found' });
+          return;
+        }
+        
+        const callerId = socket.userId;
+        const receiverId = session.initiatorId === parseInt(callerId) 
+          ? session.receiverId 
+          : session.initiatorId;
+          
+        const receiverSocketId = connectedUsers.get(receiverId.toString());
+        
+        if (!receiverSocketId) {
+          socket.emit('error', { message: 'User is offline' });
+          return;
+        }
+        
+        // Get caller details
+        const caller = await User.findByPk(callerId, {
+          attributes: ['id', 'username', 'profilePicture']
+        });
+        
+        // Emit call to receiver
+        io.to(receiverSocketId).emit('incoming-call', {
+          callId: socket.id,
+          caller,
+          callType,
+          sessionId
+        });
+      } catch (error) {
+        console.error('Call user error:', error);
+        socket.emit('error', { message: 'Failed to initiate call' });
+      }
+    });
+    
+    // Handle call response
+    socket.on('call-response', ({ callId, accepted, sessionId }) => {
+      io.to(callId).emit('call-answered', { accepted, userId: socket.userId, sessionId });
+    });
+    
+    // Handle ICE candidates exchange for WebRTC
+    socket.on('ice-candidate', ({ candidate, callId }) => {
+      io.to(callId).emit('ice-candidate', { candidate, userId: socket.userId });
+    });
+    
+    // Handle SDP offer/answer exchange for WebRTC
+    socket.on('sdp-signal', ({ sdp, callId }) => {
+      io.to(callId).emit('sdp-signal', { sdp, userId: socket.userId });
+    });
+    
+    // Handle end call
+    socket.on('end-call', ({ callId, sessionId }) => {
+      io.to(callId).emit('call-ended', { userId: socket.userId });
+    });
+    
+    // Handle disconnect
+    socket.on('disconnect', async () => {
+      if (socket.userId) {
+        // Update user status
+        await User.update(
+          { isOnline: false, lastSeen: new Date() },
+          { where: { id: socket.userId } }
+        );
+        
+        // Notify session participants
+        if (socket.sessionId) {
+          socket.to(socket.sessionId).emit('user-offline', { userId: socket.userId });
+        }
+        
+        // Remove from connected users
+        connectedUsers.delete(socket.userId);
+      }
+      
+      console.log('Client disconnected', socket.id);
+    });
+  });
+};
