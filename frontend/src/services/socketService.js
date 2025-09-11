@@ -106,6 +106,12 @@ export const sendTypingIndicator = (sessionId, isTyping) => {
   socket.emit('typing', { sessionId, isTyping });
 };
 
+// Send a message
+export const sendMessage = (messageData) => {
+  const socket = getSocket();
+  socket.emit('send-message', messageData);
+};
+
 // Send a message reaction
 export const sendMessageReaction = (messageId, emoji) => {
   const socket = getSocket();
@@ -233,16 +239,19 @@ const setupSocketListeners = () => {
 
   // Call events
   socket.on('incoming-call', (callData) => {
+    console.log('Received incoming call:', callData);
     store.dispatch(setIncomingCall(callData));
   });
 
-  socket.on('call-answered', ({ accepted, signalData }) => {
+  socket.on('call-answered', ({ accepted, signalData, userId }) => {
+    console.log('Call answered:', accepted, 'by user:', userId);
     // The call component will handle the signal data
-    store.dispatch(setOngoingCall({ accepted, signalData }));
+    store.dispatch(setOngoingCall({ accepted, signalData, answeredBy: userId }));
   });
 
-  socket.on('call-ended', () => {
-    store.dispatch(endCall());
+  socket.on('call-ended', ({ userId }) => {
+    console.log('Call ended by user:', userId);
+    store.dispatch(endCall({ endedBy: userId }));
   });
 
   // Connection events

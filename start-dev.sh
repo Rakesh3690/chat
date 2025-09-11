@@ -5,7 +5,7 @@ echo "Starting Chat Application..."
 
 # Start backend
 echo "Starting Backend Server..."
-cd backend && npm run dev &
+cd backend && npm start &
 BACKEND_PID=$!
 
 # Start frontend
@@ -25,3 +25,5 @@ trap cleanup INT TERM
 
 # Wait for both processes
 wait
+
+# cd chat && ./start-dev.sh

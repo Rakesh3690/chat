@@ -5,6 +5,7 @@ import { sendMessageReaction, removeMessageReaction } from '../services/socketSe
 import { FaFile, FaFilePdf, FaFileImage, FaFileVideo, FaDownload, FaVolumeUp, FaPlay, FaPause, FaVolumeMute, FaEllipsisV } from 'react-icons/fa';
 import { BiDownload } from 'react-icons/bi';
 import { MdSpeed } from 'react-icons/md';
+import { BsTelephone, BsTelephoneX } from 'react-icons/bs';
 
 const MessageBubble = styled.div`
   position: relative;
@@ -27,6 +28,19 @@ const MessageBubble = styled.div`
     border-bottom-left-radius: 0.25rem;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   `}
+  
+  ${props => props.isCallMessage && `
+    background-color: #f5f5f5;
+    color: #666;
+    font-style: italic;
+    max-width: 90%;
+    margin: 0.5rem auto;
+    text-align: center;
+    padding: 0.5rem 1rem;
+    border-radius: 12px;
+    box-shadow: none;
+    border: 1px solid #e0e0e0;
+  `}
 `;
 
 const MessageContent = styled.div`
@@ -36,6 +50,20 @@ const MessageContent = styled.div`
 
 const TextContent = styled.div`
   margin-bottom: 0.5rem;
+`;
+
+const CallContent = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+`;
+
+const CallIcon = styled.div`
+  margin-right: 5px;
+  color: ${props => props.status === 'missed' ? '#e74c3c' : 
+         props.status === 'ended' ? '#7f8c8d' : 
+         props.status === 'started' ? '#3498db' : '#2ecc71'};
 `;
 
 const FileAttachment = styled.div`
@@ -155,6 +183,7 @@ const VolumeContainer = styled.div`
 
 const VolumeSlider = styled.input`
     width: 80px;
+    left: 18px;
     height: 6px;
     margin-left: 0;
     -webkit-appearance: none;
@@ -164,7 +193,6 @@ const VolumeSlider = styled.input`
     opacity: 0;
     transition: opacity 0.2s, transform 0.2s;
     position: absolute;
-    left: 0;
     bottom: 100%;
     transform: rotate(-90deg) translateY(0);
     transform-origin: left bottom;
@@ -872,15 +900,26 @@ const MessageComponent = ({ message, isOwn }) => {
   return (
     <MessageContainer id="message-container">
         <MessageWrapper isOwn={isOwn}>
-            <MessageBubble isOwn={isOwn} id="message-bubble">
+            <MessageBubble isOwn={isOwn} isCallMessage={message.type?.includes('call-')} id="message-bubble">
               <MessageContent>
+                {/* Call messages */}
+                {message.type?.includes('call-') && (
+                  <CallContent>
+                    <CallIcon status={message.type.replace('call-', '')}>
+                      {message.type === 'call-missed' || message.type === 'call-ended' ? 
+                        <BsTelephoneX /> : <BsTelephone />}
+                    </CallIcon>
+                    <span>{message.content}</span>
+                  </CallContent>
+                )}
+                
                 {/* Only show text content if type is text or if there's content besides filename */}
-                {(message.type === 'text' || (message.content && message.content !== message.fileName)) && (
+                {(message.type === 'text' || (message.content && message.content !== message.fileName && !message.type?.includes('call-'))) && (
                   <TextContent>{message.content}</TextContent>
                 )}
                 
                 {/* Render file attachment if applicable */}
-                {message.type !== 'text' && renderFileAttachment()}
+                {message.type !== 'text' && !message.type?.includes('call-') && renderFileAttachment()}
               </MessageContent>
               
               <MessageTime>
@@ -912,7 +951,7 @@ const MessageComponent = ({ message, isOwn }) => {
             </MessageBubble>
 
             {/* Actions bound to wrapper */}
-            {!isOwn && (
+            {!isOwn && !message.type?.includes('call-') && (
                 <MessageActions isOwn={isOwn} id="message-actions">
                     <ReactionButton onClick={handleReactionClick} isOwn={isOwn} title="Add Reaction">
                     😊

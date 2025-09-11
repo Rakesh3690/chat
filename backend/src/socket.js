@@ -312,22 +312,34 @@ module.exports = (io) => {
     
     // Handle call response
     socket.on('call-response', ({ callId, accepted, sessionId }) => {
+      console.log(`Call response: callId=${callId}, accepted=${accepted}, sessionId=${sessionId}`);
       io.to(callId).emit('call-answered', { accepted, userId: socket.userId, sessionId });
     });
     
-    // Handle ICE candidates exchange for WebRTC
-    socket.on('ice-candidate', ({ candidate, callId }) => {
-      io.to(callId).emit('ice-candidate', { candidate, userId: socket.userId });
-    });
-    
-    // Handle SDP offer/answer exchange for WebRTC
-    socket.on('sdp-signal', ({ sdp, callId }) => {
-      io.to(callId).emit('sdp-signal', { sdp, userId: socket.userId });
+    // Handle call signaling (ICE candidates, offers, answers)
+    socket.on('call-signal', ({ userId, signalData }) => {
+      console.log(`Call signal from ${socket.userId} to ${userId}, type: ${signalData.type}`);
+      const receiverSocketId = connectedUsers.get(userId.toString());
+      
+      if (receiverSocketId) {
+        io.to(receiverSocketId).emit('call-signal', { 
+          signalData,
+          userId: socket.userId
+        });
+      } else {
+        console.error(`User ${userId} not connected to receive call signal`);
+        socket.emit('error', { message: 'User not available' });
+      }
     });
     
     // Handle end call
     socket.on('end-call', ({ callId, sessionId }) => {
-      io.to(callId).emit('call-ended', { userId: socket.userId });
+      console.log(`End call: callId=${callId}, sessionId=${sessionId}`);
+      if (sessionId) {
+        io.to(sessionId).emit('call-ended', { userId: socket.userId });
+      } else {
+        io.to(callId).emit('call-ended', { userId: socket.userId });
+      }
     });
     
     // Handle disconnect

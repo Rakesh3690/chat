@@ -3,14 +3,18 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { getSession } from '../store/slices/sessionSlice';
 import { getMessages, sendMessage, clearMessages } from '../store/slices/messageSlice';
-import { sendSocketMessage, sendTypingIndicator, authenticateSocket } from '../services/socketService';
+import { sendSocketMessage, sendTypingIndicator, authenticateSocket, initiateCall } from '../services/socketService';
+import { setOngoingCall } from '../store/slices/callSlice';
 import styled, { keyframes } from 'styled-components';
 import { BsEmojiSmile, BsPaperclip, BsMic, BsTelephone, BsCameraVideo } from 'react-icons/bs';
 import { IoMdSend } from 'react-icons/io';
 import { FaArrowLeft, FaCopy, FaFile, FaFilePdf, FaFileImage, FaFileVideo } from 'react-icons/fa';
 import MessageComponent from '../components/MessageComponent';
+import CallHandler from '../components/CallHandler';
+import IncomingCallUI from '../components/IncomingCallUI';
 import { QRCodeSVG } from 'qrcode.react';
 import EmojiPicker from 'emoji-picker-react';
+import { toast } from 'react-toastify';
 
 const ChatContainer = styled.div`
   display: flex;
@@ -139,6 +143,19 @@ const Message = styled.div`
     align-self: flex-start;
     border-bottom-left-radius: 0.25rem;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  `}
+  
+  ${props => props.isCallMessage && `
+    background-color: #f5f5f5;
+    color: #666;
+    font-style: italic;
+    max-width: 90%;
+    margin: 0.5rem auto;
+    text-align: center;
+    padding: 0.5rem 1rem;
+    border-radius: 12px;
+    box-shadow: none;
+    border: 1px solid #e0e0e0;
   `}
 `;
 
@@ -386,6 +403,7 @@ const Chat = () => {
   const { user } = useSelector((state) => state.auth);
   const { currentSession } = useSelector((state) => state.session);
   const { messages, userTyping, loading: messagesLoading } = useSelector((state) => state.message);
+  const { incomingCall } = useSelector((state) => state.call);
   const [copySuccess, setCopySuccess] = useState(false);
   
   // Generate QR code value
@@ -523,7 +541,41 @@ const Chat = () => {
   };
   
   const initiateVoiceCall = () => {
-    alert('Voice call functionality will be implemented here');
+    // Check for either currentSession or sessionId from the URL parameter
+    if (!currentSession && !sessionId) {
+      toast.error('No active session found');
+      return;
+    }
+    
+    // Use either the currentSession.id or the sessionId from URL
+    const activeSessionId = currentSession ? currentSession.id : sessionId;
+
+    // Add a message to the chat that a call was initiated
+    const callInitiatedMessage = {
+      senderId: user.id,
+      content: "Started an audio call",
+      type: "call-started",
+      sessionId: activeSessionId,
+      timestamp: new Date().toISOString()
+    };
+    
+    // Send the message to the server and update local state
+    sendSocketMessage(callInitiatedMessage);
+
+    // Dispatch to Redux to set up call state
+    dispatch(setOngoingCall({ 
+      id: Date.now().toString(),
+      callType: 'audio',
+      accepted: false,
+      sessionId: activeSessionId,
+      isInitiator: true,
+      initiatorId: user.id
+    }));
+
+    // Notify the other user through socket
+    initiateCall(activeSessionId, 'audio');
+    
+    toast.info('Initiating voice call...');
   };
   
   const initiateVideoCall = () => {
@@ -1053,6 +1105,12 @@ const deleteRecording = () => {
           </ModalContent>
         </Modal>
       )}
+      
+      {/* Audio Call Handler */}
+      <CallHandler />
+      
+      {/* Incoming Call UI */}
+      <IncomingCallUI incomingCall={incomingCall} />
     </ChatContainer>
   );
 };

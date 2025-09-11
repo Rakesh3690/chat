@@ -14,9 +14,16 @@ const callSlice = createSlice({
       state.incomingCall = action.payload;
     },
     setOngoingCall: (state, action) => {
-      state.ongoingCall = action.payload;
+      state.ongoingCall = {
+        ...action.payload,
+        // Add initiator information - if this is triggered from a dispatch in our component
+        // rather than from a socket event, we're the initiator
+        isInitiator: !action.payload.answeredBy
+      };
       // Clear incoming call when accepting
-      state.incomingCall = null;
+      if (state.incomingCall && action.payload.accepted) {
+        state.incomingCall = null;
+      }
     },
     setLocalStream: (state, action) => {
       state.localStream = action.payload;
@@ -24,7 +31,7 @@ const callSlice = createSlice({
     setRemoteStream: (state, action) => {
       state.remoteStream = action.payload;
     },
-    endCall: (state) => {
+    endCall: (state, action) => {
       // Keep streams for cleanup by the component
       state.incomingCall = null;
       state.ongoingCall = null;
