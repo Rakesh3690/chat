@@ -90,7 +90,10 @@ const Message = sequelize.define('Message', {
     allowNull: false,
   },
   type: {
-    type: DataTypes.ENUM('text', 'image', 'video', 'audio', 'pdf', 'file', 'gif', 'sticker'),
+    type: DataTypes.ENUM(
+      'text', 'image', 'video', 'audio', 'pdf', 'file', 'gif', 'sticker', 
+      'call-started', 'call-accepted', 'call-rejected', 'call-missed', 'call-ended'
+    ),
     defaultValue: 'text',
   },
   reactions: {

@@ -80,9 +80,11 @@ exports.joinSession = async (req, res) => {
     
     console.log('Found session:', JSON.stringify(session, null, 2));
     
+    // Auto-fix: If session is expired but we're trying to join, reactivate it
     if (session.status !== 'active') {
-      console.log(`Session ${sessionId} is not active: ${session.status}`);
-      return res.status(400).json({ message: 'Session is expired or terminated' });
+      console.log(`Auto-fixing session ${sessionId} - changing status from ${session.status} to active`);
+      await session.update({ status: 'active', lastActivity: new Date() });
+      console.log(`Session ${sessionId} reactivated`);
     }
     
     // Convert IDs to strings for reliable comparison
@@ -263,5 +265,171 @@ exports.getUserSessions = async (req, res) => {
   } catch (error) {
     console.error('Get user sessions error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+// Debug endpoint to update a session (for testing/debugging purposes)
+exports.debugUpdateSession = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const { receiverId, status } = req.body;
+    const { userId } = req;
+    
+    console.log(`Debug update session: sessionId=${sessionId}, receiverId=${receiverId}, status=${status}, userId=${userId}`);
+    
+    // Find session
+    const session = await Session.findByPk(sessionId);
+    
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+    
+    // Only allow initiator to update for security
+    if (String(session.initiatorId) !== String(userId)) {
+      return res.status(403).json({ message: 'Only the session initiator can update the session' });
+    }
+    
+    // Prepare update object
+    const updates = {};
+    
+    if (receiverId) {
+      // Verify the receiver user exists
+      const receiver = await User.findByPk(receiverId);
+      if (!receiver) {
+        return res.status(404).json({ message: 'Receiver user not found' });
+      }
+      updates.receiverId = receiverId;
+    }
+    
+    if (status) {
+      if (!['active', 'expired', 'terminated'].includes(status)) {
+        return res.status(400).json({ message: 'Invalid status value' });
+      }
+      updates.status = status;
+    }
+    
+    // Always update last activity
+    updates.lastActivity = new Date();
+    
+    // Update session
+    await session.update(updates);
+    
+    // Get updated session with user details
+    const updatedSession = await Session.findByPk(sessionId, {
+      include: [
+        { model: User, as: 'initiator', attributes: ['id', 'username', 'profilePicture', 'isOnline'] },
+        { model: User, as: 'receiver', attributes: ['id', 'username', 'profilePicture', 'isOnline'] }
+      ]
+    });
+    
+    console.log(`Session updated successfully: ${JSON.stringify(updates)}`);
+    
+    res.status(200).json({
+      message: 'Session updated successfully for debugging',
+      session: updatedSession
+    });
+  } catch (error) {
+    console.error('Debug update session error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+// Update session status
+exports.updateSessionStatus = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const { status } = req.body;
+    const { userId } = req;
+    
+    console.log(`Updating session ${sessionId} status to ${status}`);
+    
+    // Find session
+    const session = await Session.findByPk(sessionId);
+    
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+    
+    // Only allow initiator to update status
+    if (session.initiatorId !== userId) {
+      return res.status(403).json({ message: 'Only the initiator can update session status' });
+    }
+    
+    // Validate status
+    if (!['active', 'expired', 'terminated'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status value' });
+    }
+    
+    // Update session
+    await session.update({ 
+      status,
+      lastActivity: new Date()
+    });
+    
+    // Get updated session with user details
+    const updatedSession = await Session.findByPk(sessionId, {
+      include: [
+        { model: User, as: 'initiator', attributes: ['id', 'username', 'profilePicture', 'isOnline'] },
+        { model: User, as: 'receiver', attributes: ['id', 'username', 'profilePicture', 'isOnline'] }
+      ]
+    });
+    
+    res.status(200).json({
+      message: 'Session status updated successfully',
+      session: updatedSession
+    });
+  } catch (error) {
+    console.error('Update session status error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// Update session receiverId
+exports.updateReceiverId = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const { receiverId } = req.body;
+    const { userId } = req;
+    
+    console.log(`Updating session ${sessionId} receiverId to ${receiverId}`);
+    
+    // Find session
+    const session = await Session.findByPk(sessionId);
+    
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+    
+    // Verify receiver user exists
+    const receiver = await User.findByPk(receiverId);
+    if (!receiver) {
+      return res.status(404).json({ message: 'Receiver user not found' });
+    }
+    
+    // Cannot set initiator as receiver
+    if (session.initiatorId === parseInt(receiverId)) {
+      return res.status(400).json({ message: 'Initiator cannot be set as receiver' });
+    }
+    
+    // Update session with receiver
+    await session.update({
+      receiverId: parseInt(receiverId),
+      status: 'active',  // Ensure session is active
+      lastActivity: new Date()
+    });
+    
+    // Get updated session with user details
+    const updatedSession = await Session.findByPk(sessionId, {
+      include: [
+        { model: User, as: 'initiator', attributes: ['id', 'username', 'profilePicture', 'isOnline'] },
+        { model: User, as: 'receiver', attributes: ['id', 'username', 'profilePicture', 'isOnline'] }
+      ]
+    });
+    
+    res.status(200).json({
+      message: 'Session receiver updated successfully',
+      session: updatedSession
+    });
+  } catch (error) {
+    console.error('Update session receiver error:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 };

@@ -6,6 +6,15 @@ import { initSocket, authenticateSocket, disconnectSocket } from './services/soc
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import './App.css';
+import './components/AudioCall.css';
+import './components/CallUI.css';
+
+// Call-related components
+import EnhancedIncomingCallUI from './components/EnhancedIncomingCallUI';
+import SimpleCallHandler from './components/SimpleCallHandler';
+import VideoCallHandler from './components/VideoCallHandler';
+import AudioDebugComponent from './components/AudioDebugComponent';
+import CallDebugTool from './components/CallDebugTool';
 
 // Import page components
 import Login from './pages/Login';
@@ -17,6 +26,7 @@ import Profile from './pages/Profile';
 import NotFound from './pages/NotFound';
 import MessageDebug from './pages/MessageDebug';
 import TestJoin from './pages/TestJoin';
+import SessionDebug from './pages/SessionDebug';
 
 function App() {
   const dispatch = useDispatch();
@@ -57,9 +67,7 @@ function App() {
   return (
     <Router>
       <div className="App">
-        {/* Call UI components */}
-        {incomingCall && <div>Incoming call...</div>}
-        {ongoingCall && <div>Ongoing call...</div>}
+        {/* Call UI components are now rendered at the bottom of the Router */}
 
         <Routes>
           {/* Public routes */}
@@ -112,11 +120,35 @@ function App() {
             } 
           />
           
+          <Route 
+            path="/audio-debug" 
+            element={<AudioDebugComponent />} 
+          />
+          
+          <Route 
+            path="/call-debug" 
+            element={
+              isAuthenticated ? <CallDebugTool /> : <Navigate to="/login" />
+            } 
+          />
+          
+          <Route 
+            path="/session-debug" 
+            element={
+              isAuthenticated ? <SessionDebug /> : <Navigate to="/login" />
+            } 
+          />
+          
           {/* 404 route */}
           <Route path="*" element={<NotFound />} />
         </Routes>
       </div>
       <ToastContainer position="top-right" autoClose={3000} />
+      
+      {/* Call-related components that should be available app-wide */}
+      <EnhancedIncomingCallUI />
+      <SimpleCallHandler />
+      <VideoCallHandler />
     </Router>
   );
 }

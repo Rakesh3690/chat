@@ -1,0 +1,96 @@
+/* Audio Call Styles */
+
+.audio-call-button {
+  background-color: #3498db;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin: 0 5px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+.audio-call-button:hover {
+  background-color: #2980b9;
+  transform: scale(1.05);
+}
+
+.audio-call-button:active {
+  transform: scale(0.95);
+}
+
+.audio-call-button.calling {
+  background-color: #e74c3c;
+  animation: pulse 1.5s infinite;
+}
+
+.audio-call-button:disabled {
+  cursor: default;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(231, 76, 60, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(231, 76, 60, 0);
+  }
+}
+
+/* Call Log Styles */
+.call-log {
+  display: flex;
+  align-items: center;
+  padding: 10px 15px;
+  margin: 8px auto;
+  background-color: #f8f9fa;
+  border-radius: 12px;
+  max-width: 90%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border: 1px solid #e9ecef;
+}
+
+.call-log.outgoing {
+  background-color: #e3f2fd;
+}
+
+.call-log.missed {
+  background-color: #ffebee;
+}
+
+.call-log.ended {
+  background-color: #f5f5f5;
+}
+
+.call-log-content {
+  flex: 1;
+}
+
+.call-log-status {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 2px;
+  color: #2c3e50;
+}
+
+.call-log-details {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.call-log-duration {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #7f8c8d;
+}

@@ -6,14 +6,18 @@ import { FaFile, FaFilePdf, FaFileImage, FaFileVideo, FaDownload, FaVolumeUp, Fa
 import { BiDownload } from 'react-icons/bi';
 import { MdSpeed } from 'react-icons/md';
 import { BsTelephone, BsTelephoneX } from 'react-icons/bs';
+import CallLogEntry from './CallLogEntry';
 
 const MessageBubble = styled.div`
   position: relative;
   max-width: 75%;
   word-wrap: break-word;
+  word-break: break-word;
+  overflow-wrap: break-word;
   padding: 0.75rem 1rem;
   border-radius: 1rem;
   margin-bottom: 0.5rem;
+  text-align: left;
 
   ${props => props.isOwn ? `
     background-color: #e3f2fd;
@@ -50,6 +54,9 @@ const MessageContent = styled.div`
 
 const TextContent = styled.div`
   margin-bottom: 0.5rem;
+  text-align: left;
+  overflow-wrap: break-word;
+  word-break: break-word;
 `;
 
 const CallContent = styled.div`
@@ -328,8 +335,7 @@ const MessageTime = styled.div`
 
 const MessageReactions = styled.div`
   position: absolute;
-  bottom: -0.75rem;
-  ${props => props.isOwn ? 'left: 0;' : 'right: 0;'}
+  ${props => props.isOwn ? 'left: 0;' : 'right: -0.75rem;'}
   background-color: white;
   border-radius: 1rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -337,8 +343,14 @@ const MessageReactions = styled.div`
   display: flex;
   align-items: center;
   max-width: 100%;
-  overflow: hidden;
-  z-index: 1;
+  overflow: visible; /* Changed from hidden to visible for the emoji picker */
+  z-index: 10;
+  opacity: 0; /* Initially invisible */
+  transition: opacity 0.2s ease-in-out;
+  
+  #message-container:hover & {
+    opacity: 1; /* Show on hover */
+  }
 `;
 
 const ReactionCount = styled.span`
@@ -353,58 +365,56 @@ const ExistingReaction = styled.span`
   border-radius: 1rem;
   cursor: pointer;
   transition: background-color 0.2s;
+  position: relative;
   
   &:hover {
     background-color: #f0f0f0;
   }
 `;
 
-const MessageActions = styled.div`
-  position: absolute;
-  top: 100%; /* directly below the bubble */
-  width: 100%; /* 👈 match width of MessageBubble */
-  display: flex;
-  justify-content: ${props => (props.isOwn ? 'flex-end' : 'flex-end')}; 
-  margin-top: 0.25rem;
-  opacity: 0;
-  transition: opacity 0.2s;
-  z-index: 2;
+// Special styling for user's own reactions to indicate they can be changed
+const UserReaction = styled(ExistingReaction)`
+  &:hover {
+    background-color: #e3f2fd;
+  }
+  
+  &:hover::after {
+    content: '↓';
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #1a73e8;
+  }
 `;
 
-const ReactionButton = styled.button`
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #ddd;
+// Add reaction button styled similar to ExistingReaction
+const AddReactionButton = styled(ExistingReaction)`
   font-size: 1.1rem;
-  cursor: pointer;
-  color: #666;
-  border-radius: 50%;
-  width: 2rem;
-  height: 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  border: 1px solid #ddd;
+  background-color: white;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-
+  opacity: inherit; /* Inherit opacity from parent to follow the same hover behavior */
+  
   &:hover {
-    color: #1a73e8;
-    background: #fff;
+    background-color: #f0f0f0;
     transform: scale(1.1);
   }
 `;
 
 const EmojiPickerContainer = styled.div`
   position: absolute;
-  top: 50%;
-  left: 110%; /* 👈 show beside the ReactionButton */
-  transform: translateY(-50%);
-  z-index: 10;
+  bottom: 30px;
+  ${props => props.isOwn ? 'right: 0;' : 'left: 0;'}
+  z-index: 20; /* Increase z-index to ensure it's above other elements */
   background-color: white;
   border-radius: 0.5rem;
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.1);
   padding: 0.25rem 0.5rem;
   display: flex;
   flex-direction: row;  /* row layout */
-  flex-wrap: nowrap;    /* don’t wrap into new lines */
+  flex-wrap: nowrap;    /* don't wrap into new lines */
   align-items: center;
 `;
 
@@ -423,10 +433,6 @@ const MessageContainer = styled.div`
   flex-direction: column;
   width: 100%;
   overflow: visible;
-
-  &:hover ${MessageActions} {
-    opacity: 1;
-  }
 `;
 
 const EmojiButton = styled.button`
@@ -751,6 +757,7 @@ const CustomAudioPlayer = ({ src, type }) => {
 
 const MessageComponent = ({ message, isOwn }) => {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [selectedReactionEmoji, setSelectedReactionEmoji] = useState(null);
   const [viewingFile, setViewingFile] = useState(false);
   const { user } = useSelector(state => state.auth);
   const emojiPickerRef = useRef(null);
@@ -774,24 +781,74 @@ const MessageComponent = ({ message, isOwn }) => {
     return Math.round(bytes / Math.pow(1024, i), 2) + ' ' + sizes[i];
   };
   
-  const handleReactionClick = () => {
-    setShowEmojiPicker(!showEmojiPicker);
-  };
-  
   const handleEmojiSelect = (emoji) => {
     console.log('Sending reaction:', emoji, 'for message:', message.id);
-    sendMessageReaction(message.id, emoji);
+    
+    // Check if user already reacted with this emoji
+    const userAlreadyReactedWithEmoji = message.messageReactions?.some(
+      reaction => reaction.emoji === emoji && 
+      reaction.user?.id?.toString() === user.id?.toString()
+    );
+    
+    if (userAlreadyReactedWithEmoji) {
+      // If clicked on the same emoji, remove it
+      removeMessageReaction(message.id, emoji);
+    } else {
+      // Add new reaction or change existing one
+      sendMessageReaction(message.id, emoji);
+    }
+    
     setShowEmojiPicker(false);
+    setSelectedReactionEmoji(null);
   };
   
-  const handleRemoveReaction = (emoji) => {
+  const handleReactionClick = (e) => {
+    // Stop propagation to prevent parent click handlers from firing
+    if (e) e.stopPropagation();
+    setShowEmojiPicker(!showEmojiPicker);
+    setSelectedReactionEmoji(null); // Clear selected emoji when clicking the add button
+  };
+  
+  const handleRemoveReaction = (emoji, e) => {
+    // Stop propagation to prevent parent click handlers from firing
+    if (e) e.stopPropagation();
     console.log('Removing reaction:', emoji, 'from message:', message.id);
     removeMessageReaction(message.id, emoji);
+    setShowEmojiPicker(false);
+    setSelectedReactionEmoji(null);
+  };
+  
+  // New handler for reaction hover
+  const handleReactionHover = (emoji, isHovering, e) => {
+    if (e) e.stopPropagation();
+    if (isHovering) {
+      setSelectedReactionEmoji(emoji);
+      setShowEmojiPicker(true);
+    }
+  };
+  
+  // Unified handler for reaction interactions
+  const handleReactionInteraction = (emoji, isUserReaction, e) => {
+    if (e) e.stopPropagation();
+    
+    if (isUserReaction) {
+      // When clicking on user's own reaction, show emoji picker to change it or remove
+      setSelectedReactionEmoji(emoji);
+      setShowEmojiPicker(true);
+    } else {
+      // When clicking on someone else's reaction, show emoji picker to add your own
+      setSelectedReactionEmoji(null);
+      setShowEmojiPicker(true);
+    }
   };
   
   const handleClickOutside = (e) => {
     if (emojiPickerRef.current && !emojiPickerRef.current.contains(e.target)) {
-      setShowEmojiPicker(false);
+      // Only close if the click was not on a reaction button or existing reaction
+      if (!e.target.closest('#message-reactions') && !e.target.closest('#existing-reaction')) {
+        setShowEmojiPicker(false);
+        setSelectedReactionEmoji(null);
+      }
     }
   };
   
@@ -897,77 +954,132 @@ const MessageComponent = ({ message, isOwn }) => {
       </FileAttachment>
     );
   };
+  // Handle call messages with the new CallLogEntry component
+  if (message.type?.includes('call-')) {
+    return <CallLogEntry message={message} />;
+  }
+
   return (
     <MessageContainer id="message-container">
         <MessageWrapper isOwn={isOwn}>
-            <MessageBubble isOwn={isOwn} isCallMessage={message.type?.includes('call-')} id="message-bubble">
+            <MessageBubble isOwn={isOwn} id="message-bubble">
               <MessageContent>
-                {/* Call messages */}
-                {message.type?.includes('call-') && (
-                  <CallContent>
-                    <CallIcon status={message.type.replace('call-', '')}>
-                      {message.type === 'call-missed' || message.type === 'call-ended' ? 
-                        <BsTelephoneX /> : <BsTelephone />}
-                    </CallIcon>
-                    <span>{message.content}</span>
-                  </CallContent>
-                )}
                 
                 {/* Only show text content if type is text or if there's content besides filename */}
-                {(message.type === 'text' || (message.content && message.content !== message.fileName && !message.type?.includes('call-'))) && (
+                {(message.type === 'text' || (message.content && message.content !== message.fileName)) && (
                   <TextContent>{message.content}</TextContent>
                 )}
                 
                 {/* Render file attachment if applicable */}
-                {message.type !== 'text' && !message.type?.includes('call-') && renderFileAttachment()}
+                {message.type !== 'text' && renderFileAttachment()}
               </MessageContent>
               
               <MessageTime>
                 {formatTime(message && (message.createdAt || message.timestamp))}
               </MessageTime>
 
-              {/* Reactions */}
-              {Object.keys(reactionGroups).length > 0 && (
-                  <MessageReactions isOwn={isOwn}>
+              {/* Reactions - show only if there are reactions or it's a received message without call type */}
+              {(Object.keys(reactionGroups).length > 0 || (!isOwn && !message.type?.includes('call-'))) && (
+                <MessageReactions 
+                  isOwn={isOwn} 
+                  id="message-reactions"
+                  style={{
+                    // Keep reactions visible if there are existing reactions
+                    opacity: Object.keys(reactionGroups).length > 0 ? 1 : null
+                  }}
+                >
                   {Object.entries(reactionGroups).map(([emoji, users]) => {
                       const currentUserReacted = users.some(
-                      u => u && u.id && user && u.id.toString() === user.id.toString()
+                          u => u && u.id && user && u.id.toString() === user.id.toString()
                       );
+                      
+                      // Determine if this is the reaction that should show the emoji picker
+                      const shouldShowPicker = currentUserReacted && showEmojiPicker && selectedReactionEmoji === emoji;
+                      
+                      // Use different component based on if it's the user's reaction
+                      const ReactionComponent = currentUserReacted ? UserReaction : ExistingReaction;
 
                       return (
-                      <ExistingReaction
-                          key={emoji}
-                          title={users.map(u => (u && u.username) || 'User').join(', ')}
-                          onClick={() => currentUserReacted && handleRemoveReaction(emoji)}
-                          style={{ cursor: currentUserReacted ? 'pointer' : 'default' }}
-                      >
-                          <ReactionCount>{users.length}</ReactionCount>
-                          {emoji}
-                      </ExistingReaction>
+                          <React.Fragment key={emoji}>
+                              <ReactionComponent
+                                  id='existing-reaction'
+                                  title={users.map(u => (u && u.username) || 'User').join(', ')}
+                                  onClick={(e) => handleReactionInteraction(emoji, currentUserReacted, e)}
+                                  onMouseEnter={(e) => currentUserReacted && handleReactionHover(emoji, true, e)}
+                                  onMouseLeave={(e) => currentUserReacted && handleReactionHover(emoji, false, e)}
+                                  style={{ cursor: 'pointer' }}
+                              >
+                                  <ReactionCount>{users.length}</ReactionCount>
+                                  {emoji}
+                              </ReactionComponent>
+                              
+                              {/* Show emoji picker under this specific reaction if it's the user's */}
+                              {shouldShowPicker && (
+                                  <EmojiPickerContainer 
+                                      ref={emojiPickerRef} 
+                                      isOwn={isOwn} 
+                                      id="emoji-picker"
+                                      onClick={(e) => e.stopPropagation()}
+                                      style={{ 
+                                          position: 'absolute',
+                                          bottom: '30px',
+                                          left: '0'
+                                      }}
+                                  >
+                                      {commonEmojis.map(pickerEmoji => (
+                                          <EmojiButton 
+                                              key={pickerEmoji} 
+                                              onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleEmojiSelect(pickerEmoji);
+                                              }}
+                                          >
+                                              {pickerEmoji}
+                                          </EmojiButton>
+                                      ))}
+                                  </EmojiPickerContainer>
+                              )}
+                          </React.Fragment>
                       );
                   })}
-                  </MessageReactions>
+                  
+                  {/* Add reaction button only for received messages and when user hasn't reacted yet */}
+                  {!isOwn && !message.type?.includes('call-') && 
+                    !message.messageReactions?.some(reaction => 
+                      reaction.user?.id?.toString() === user?.id?.toString()
+                    ) && (
+                    <AddReactionButton 
+                      onClick={(e) => handleReactionClick(e)} 
+                      title="Add Reaction"
+                    >
+                      😊
+                    </AddReactionButton>
+                  )}
+                  
+                  {/* Main emoji picker (for the Add Reaction button) */}
+                  {showEmojiPicker && selectedReactionEmoji === null && (
+                    <EmojiPickerContainer 
+                      ref={emojiPickerRef} 
+                      isOwn={isOwn} 
+                      id="emoji-picker"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {commonEmojis.map(emoji => (
+                        <EmojiButton 
+                          key={emoji} 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleEmojiSelect(emoji);
+                          }}
+                        >
+                          {emoji}
+                        </EmojiButton>
+                      ))}
+                    </EmojiPickerContainer>
+                  )}
+                </MessageReactions>
               )}
             </MessageBubble>
-
-            {/* Actions bound to wrapper */}
-            {!isOwn && !message.type?.includes('call-') && (
-                <MessageActions isOwn={isOwn} id="message-actions">
-                    <ReactionButton onClick={handleReactionClick} isOwn={isOwn} title="Add Reaction">
-                    😊
-                    </ReactionButton>
-
-                    {showEmojiPicker && (
-                    <EmojiPickerContainer ref={emojiPickerRef} isOwn={isOwn} id="emoji-picker">
-                        {commonEmojis.map(emoji => (
-                        <EmojiButton key={emoji} onClick={() => handleEmojiSelect(emoji)}>
-                            {emoji}
-                        </EmojiButton>
-                        ))}
-                    </EmojiPickerContainer>
-                    )}
-                </MessageActions>
-            )}
         </MessageWrapper>
         
         {/* File Viewer Modal */}

@@ -1,0 +1,168 @@
+/* Call Button Styles */
+.audio-call-button {
+  background-color: #3498db;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin: 0 5px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+.audio-call-button:hover {
+  background-color: #2980b9;
+  transform: scale(1.05);
+}
+
+.audio-call-button:active {
+  transform: scale(0.95);
+}
+
+.audio-call-button.calling {
+  background-color: #e74c3c;
+  animation: pulse 1.5s infinite;
+}
+
+.audio-call-button:disabled {
+  cursor: default;
+}
+
+.call-icon {
+  font-size: 18px;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(231, 76, 60, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(231, 76, 60, 0);
+  }
+}
+
+/* Call Log Styles */
+.call-log {
+  display: flex;
+  align-items: center;
+  padding: 10px 15px;
+  margin: 8px auto;
+  background-color: #f8f9fa;
+  border-radius: 12px;
+  max-width: 90%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border: 1px solid #e9ecef;
+}
+
+.call-log-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  margin-right: 12px;
+  color: white;
+  flex-shrink: 0;
+}
+
+.call-log.outgoing .call-log-icon {
+  background-color: #3498db;
+}
+
+.call-log.missed .call-log-icon {
+  background-color: #e74c3c;
+}
+
+.call-log.ended .call-log-icon {
+  background-color: #7f8c8d;
+}
+
+.call-log-content {
+  flex: 1;
+}
+
+.call-log-status {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 2px;
+  color: #2c3e50;
+}
+
+.call-log-details {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.call-log-duration {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.duration-icon {
+  margin-right: 4px;
+}
+
+/* Call Notification Styles */
+.call-notification {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border-radius: 30px;
+  background-color: #2c3e50;
+  color: white;
+  z-index: 1000;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 250px;
+}
+
+.call-notification.connecting {
+  background-color: #3498db;
+}
+
+.call-notification.connected {
+  background-color: #2ecc71;
+}
+
+.call-notification.ended {
+  background-color: #7f8c8d;
+}
+
+.call-notification.incoming {
+  background-color: #e74c3c;
+  animation: shake 1.5s cubic-bezier(.36,.07,.19,.97) infinite;
+}
+
+@keyframes shake {
+  0% { transform: translateX(-50%) rotate(0deg); }
+  2% { transform: translateX(-51%) rotate(-1deg); }
+  4% { transform: translateX(-49%) rotate(1deg); }
+  6% { transform: translateX(-51%) rotate(0deg); }
+  8% { transform: translateX(-49%) rotate(0deg); }
+  10% { transform: translateX(-50%) rotate(0deg); }
+  100% { transform: translateX(-50%) rotate(0deg); }
+}
+
+.call-status-text {
+  font-size: 14px;
+  font-weight: 500;
+}

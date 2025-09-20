@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat Application with Audio Calls</title>
+  <!-- Existing styles -->
+  <link rel="stylesheet" href="styles.css">
+  <!-- New audio call styles -->
+  <link rel="stylesheet" href="call_styles.css">
+</head>
+<body>
+  <div id="chat-container">
+    <!-- Chat Header -->
+    <header class="chat-header">
+      <div class="user-info">
+        <img src="avatar.png" alt="User Avatar" class="avatar">
+        <div class="user-details">
+          <h3>John Doe</h3>
+          <span class="status">Online</span>
+        </div>
+      </div>
+      <div class="call-actions">
+        <!-- Our new Audio Call button -->
+        <button id="audio-call-button" class="audio-call-button">
+          <i class="phone-icon"></i>
+        </button>
+        <button class="video-call-button">
+          <i class="video-icon"></i>
+        </button>
+      </div>
+    </header>
+    
+    <!-- Chat Messages Area -->
+    <div id="chat-messages">
+      <!-- Regular text message example -->
+      <div class="message received">
+        <div class="message-content">Hello! How are you?</div>
+        <div class="message-time">10:30 AM</div>
+      </div>
+      
+      <!-- Outgoing message example -->
+      <div class="message sent">
+        <div class="message-content">I'm good, thanks for asking!</div>
+        <div class="message-time">10:31 AM</div>
+      </div>
+      
+      <!-- Call log example - outgoing call -->
+      <div class="call-log outgoing">
+        <div class="call-log-icon">
+          <i class="phone-icon"></i>
+        </div>
+        <div class="call-log-content">
+          <div class="call-log-status">Outgoing Call</div>
+          <div class="call-log-details">
+            <span class="call-log-recipient">John Doe</span>
+            <span class="call-log-time">10:45 AM</span>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Call log example - call ended with duration -->
+      <div class="call-log ended">
+        <div class="call-log-icon">
+          <i class="phone-icon"></i>
+        </div>
+        <div class="call-log-content">
+          <div class="call-log-status">Call Ended</div>
+          <div class="call-log-details">
+            <span class="call-log-recipient">John Doe</span>
+            <span class="call-log-time">10:50 AM</span>
+          </div>
+          <div class="call-log-duration">
+            <i class="duration-icon"></i>
+            <span>05:23</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Message Input Area -->
+    <div class="message-input-container">
+      <input type="text" placeholder="Type a message..." id="message-input">
+      <button class="send-button">Send</button>
+    </div>
+  </div>
+  
+  <!-- Call Notification (shows when call is active) -->
+  <div class="call-notification connected">
+    <div class="call-notification-content">
+      <span class="call-status-text">On a call with John Doe • 02:45</span>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="socket.io.js"></script>
+  <script src="simple-peer.min.js"></script>
+  <script src="audio_call.js"></script>
+</body>
+</html>

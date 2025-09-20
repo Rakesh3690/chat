@@ -80,21 +80,30 @@ const IncomingCallUI = ({ incomingCall }) => {
   if (!incomingCall) return null;
   
   const handleAcceptCall = () => {
+    console.log('[CALL_DEBUG] IncomingCallUI: Accepting call:', incomingCall.id || incomingCall.callId);
+    
     // Set the call as accepted in Redux
     dispatch(setOngoingCall({ 
       ...incomingCall,
       accepted: true,
+      status: 'connected',
       answeredBy: user?.id,
       isInitiator: false
     }));
     
     // Notify the caller that we accepted
-    answerCall(incomingCall.callId, true, incomingCall.sessionId);
+    const callId = incomingCall.id || incomingCall.callId;
+    console.log(`[CALL_DEBUG] IncomingCallUI: Sending answer-call with: callId=${callId}, accepted=true, sessionId=${incomingCall.sessionId}`);
+    answerCall(callId, true, incomingCall.sessionId);
   };
   
   const handleRejectCall = () => {
+    console.log('[CALL_DEBUG] IncomingCallUI: Rejecting call:', incomingCall.id || incomingCall.callId);
+    
     // Notify the caller that we rejected
-    answerCall(incomingCall.callId, false, incomingCall.sessionId);
+    const callId = incomingCall.id || incomingCall.callId;
+    console.log(`[CALL_DEBUG] IncomingCallUI: Sending answer-call with: callId=${callId}, accepted=false, sessionId=${incomingCall.sessionId}`);
+    answerCall(callId, false, incomingCall.sessionId);
     
     // Add a missed call message to the chat
     const missedCallMessage = {

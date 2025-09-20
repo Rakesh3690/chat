@@ -10,11 +10,10 @@ import { BsEmojiSmile, BsPaperclip, BsMic, BsTelephone, BsCameraVideo } from 're
 import { IoMdSend } from 'react-icons/io';
 import { FaArrowLeft, FaCopy, FaFile, FaFilePdf, FaFileImage, FaFileVideo } from 'react-icons/fa';
 import MessageComponent from '../components/MessageComponent';
-import CallHandler from '../components/CallHandler';
-import IncomingCallUI from '../components/IncomingCallUI';
 import { QRCodeSVG } from 'qrcode.react';
 import EmojiPicker from 'emoji-picker-react';
 import { toast } from 'react-toastify';
+import AudioCallButton from '../components/AudioCallButton';
 
 const ChatContainer = styled.div`
   display: flex;
@@ -794,9 +793,7 @@ const deleteRecording = () => {
           <SessionInfoButton onClick={toggleSessionInfo}>
             Session Info
           </SessionInfoButton>
-          <CallButton onClick={initiateVoiceCall}>
-            <BsTelephone />
-          </CallButton>
+          <AudioCallButton />
           <CallButton onClick={initiateVideoCall}>
             <BsCameraVideo />
           </CallButton>
@@ -1106,11 +1103,7 @@ const deleteRecording = () => {
         </Modal>
       )}
       
-      {/* Audio Call Handler */}
-      <CallHandler />
-      
-      {/* Incoming Call UI */}
-      <IncomingCallUI incomingCall={incomingCall} />
+      {/* Audio Call integration is already added at the top of ChatContainer */}
     </ChatContainer>
   );
 };

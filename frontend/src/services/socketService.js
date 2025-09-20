@@ -17,15 +17,21 @@ let socket;
 
 // Initialize socket connection
 export const initSocket = () => {
+  if (socket && socket.connected) {
+    console.log('Socket already connected, reusing:', socket.id);
+    return socket;
+  }
+  
   socket = io('http://localhost:5001', {
     autoConnect: true,
     reconnection: true,
     reconnectionAttempts: 5,
-    reconnectionDelay: 1000
+    reconnectionDelay: 1000,
+    timeout: 20000 // Increase timeout
   });
 
   socket.on('connect', () => {
-    console.log('Socket connected:', socket.id);
+    console.log('Socket connected with ID:', socket.id);
     
     // Re-authenticate on reconnection if we have a stored userId and sessionId
     const storedUserId = localStorage.getItem('userId');
@@ -37,8 +43,22 @@ export const initSocket = () => {
     }
   });
 
-  socket.on('disconnect', () => {
-    console.log('Socket disconnected');
+  socket.on('connect_error', (error) => {
+    console.error('Socket connection error:', error);
+  });
+
+  socket.on('connect_timeout', () => {
+    console.error('Socket connection timeout');
+  });
+
+  socket.on('disconnect', (reason) => {
+    console.log('Socket disconnected, reason:', reason);
+    
+    // Attempt to reconnect if not an intentional disconnect
+    if (reason === 'io server disconnect') {
+      // Server has forcefully disconnected, reconnect manually
+      socket.connect();
+    }
   });
 
   // Set up event listeners
@@ -132,14 +152,34 @@ export const markMessagesAsRead = (messageIds) => {
 
 // Initiate a call
 export const initiateCall = (sessionId, callType) => {
-  const socket = getSocket();
+  if (!socket || !socket.connected) {
+    console.error('Cannot initiate call: Socket not connected');
+    return false;
+  }
+  
+  if (!sessionId) {
+    console.error('Cannot initiate call: No session ID provided');
+    return false;
+  }
+  
+  console.log(`Emitting call-user event with sessionId=${sessionId}, callType=${callType}`);
+  
+  // Get the current userId for logging
+  const userId = localStorage.getItem('userId');
+  console.log(`Call being initiated by user ${userId}`);
+  
+  // Emit the call-user event
   socket.emit('call-user', { sessionId, callType });
+  
+  // Return true to indicate successful emission
+  return true;
 };
 
 // Answer a call
 export const answerCall = (callId, accepted, sessionId) => {
   const socket = getSocket();
-  socket.emit('call-response', { callId, accepted, sessionId });
+  console.log(`[CALL_DEBUG] Answering call: callId=${callId}, accepted=${accepted}, sessionId=${sessionId}`);
+  socket.emit('answer-call', { callId, accepted, sessionId });
 };
 
 // Send a call signal
@@ -239,14 +279,90 @@ const setupSocketListeners = () => {
 
   // Call events
   socket.on('incoming-call', (callData) => {
-    console.log('Received incoming call:', callData);
+    console.log('[CALL_DEBUG] Received incoming call:', callData);
+    
+    // Validate call data
+    if (!callData || (!callData.callId && !callData.id) || !callData.caller) {
+      console.error('[CALL_DEBUG] Received invalid call data:', callData);
+      return;
+    }
+    
+    // Make sure the callId exists in a consistent location
+    if (!callData.callId && callData.id) {
+      callData.callId = callData.id;
+    }
+    
+    // Check if we're already handling this call (prevent duplicates)
+    const existingCall = store.getState().call.incomingCall;
+    if (existingCall && (existingCall.callId === callData.callId || existingCall.id === callData.id)) {
+      console.log('[CALL_DEBUG] Ignoring duplicate incoming call');
+      return;
+    }
+    
+    // Play notification sound or vibrate device if possible
+    try {
+      // Create a quick notification sound if available
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Incoming Call', {
+          body: `Call from ${callData.caller.username || 'Unknown'}`,
+          icon: callData.caller.profilePicture || '/favicon.ico'
+        });
+      }
+    } catch (error) {
+      console.error('[CALL_DEBUG] Notification error:', error);
+    }
+    
+    // Dispatch the incoming call to Redux
     store.dispatch(setIncomingCall(callData));
+    console.log('[CALL_DEBUG] Incoming call set in Redux store');
   });
 
-  socket.on('call-answered', ({ accepted, signalData, userId }) => {
-    console.log('Call answered:', accepted, 'by user:', userId);
-    // The call component will handle the signal data
-    store.dispatch(setOngoingCall({ accepted, signalData, answeredBy: userId }));
+  socket.on('call-initiated', (response) => {
+    console.log('[CALL_DEBUG] Call initiated response:', response);
+  });
+
+  socket.on('call-answered', ({ accepted, signalData, userId, callId }) => {
+    console.log('[CALL_DEBUG] Call answered:', accepted, 'by user:', userId, 'callId:', callId);
+    
+    // Get the current ongoing call from the store
+    const currentOngoingCall = store.getState().call.ongoingCall;
+    
+    // Log detailed call state for debugging
+    console.log('[CALL_DEBUG] Current ongoingCall state:', {
+      hasOngoingCall: !!currentOngoingCall,
+      callId: currentOngoingCall?.id,
+      isInitiator: currentOngoingCall?.isInitiator,
+      currentStatus: currentOngoingCall?.status,
+      accepted: currentOngoingCall?.accepted
+    });
+    
+    if (accepted) {
+      // Update the call with accepted status and include all the existing call data
+      store.dispatch(setOngoingCall({ 
+        ...currentOngoingCall,
+        accepted: true, 
+        status: 'connected', // Explicitly set status to connected
+        signalData, 
+        answeredBy: userId 
+      }));
+      console.log('[CALL_DEBUG] Call status set to connected in Redux store');
+      
+      // This helps debug if this update is correctly processed for outgoing calls
+      console.log('[CALL_DEBUG] Updated call state after acceptance:', store.getState().call.ongoingCall);
+    } else {
+      // Handle rejected call
+      store.dispatch(endCall({ endedBy: userId, reason: 'rejected' }));
+    }
+  });
+
+  // For backward compatibility with systems still using call-response
+  socket.on('call-response', ({ callId, accepted, userId }) => {
+    console.log('[CALL_DEBUG] LEGACY call-response received:', accepted, 'by user:', userId, 'callId:', callId);
+    console.log('[CALL_DEBUG] Forwarding to call-answered handler for compatibility');
+    
+    // Forward to the call-answered handler
+    const callAnsweredEvent = { accepted, signalData: null, userId, callId };
+    socket._callbacks.$['call-answered'].forEach(callback => callback(callAnsweredEvent));
   });
 
   socket.on('call-ended', ({ userId }) => {
